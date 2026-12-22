@@ -122,7 +122,7 @@ with tab_halls:
         if submitted:
             clean_name = hall_name.strip()
             if not clean_name:
-                st.error("Hall name cannot be empty.")
+                pass
             elif find_hall(halls, clean_name):
                 st.error("This hall already exists.")
             else:
@@ -133,6 +133,26 @@ with tab_halls:
 
     if halls:
         st.dataframe(halls, use_container_width=True)
+
+        st.divider()
+        st.caption("Delete Hall")
+        hall_to_delete = st.selectbox("Select hall to delete", [h["name"] for h in halls])
+        remove_hall_bookings = st.checkbox("Also delete bookings in this hall", value=True)
+        if st.button("Delete Hall", type="secondary"):
+            halls[:] = [h for h in halls if h["name"] != hall_to_delete]
+            if remove_hall_bookings:
+                workshops[:] = [w for w in workshops if w["hall"] != hall_to_delete]
+            save_data(db)
+            st.success(f"Deleted hall '{hall_to_delete}'.")
+            st.rerun()
+
+    if workshops:
+        st.divider()
+        if st.button("Clear All Bookings", key="clear_all_halls_tab", type="secondary"):
+            workshops.clear()
+            save_data(db)
+            st.success("All bookings cleared.")
+            st.rerun()
 
 with tab_book:
     st.subheader("Book a Hall & Time Slot")
