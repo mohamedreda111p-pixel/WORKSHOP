@@ -72,12 +72,21 @@ def apply_background(image_bytes, mime_type="image/jpeg", overlay_opacity=0.68):
 
 
 def resolve_background_path(base_path):
-    if base_path.exists():
-        return base_path
-    for ext in (".jpg", ".jpeg", ".png", ".webp"):
-        candidate = base_path.with_suffix(ext)
-        if candidate.exists():
-            return candidate
+    search_dirs = [
+        ASSETS_DIR,
+        ASSETS_DIR / "assets",
+        ASSETS_DIR / "images",
+        ASSETS_DIR / "img",
+    ]
+    stem_target = base_path.stem.lower()
+    exts = (".jpg", ".jpeg", ".png", ".webp")
+
+    for folder in search_dirs:
+        if not folder.exists() or not folder.is_dir():
+            continue
+        for file in folder.iterdir():
+            if file.is_file() and file.stem.lower() == stem_target and file.suffix.lower() in exts:
+                return file
     return None
 
 
@@ -173,6 +182,36 @@ def delete_workshop_by_name(workshops, db, name, key_prefix):
         workshops[:] = [item for item in workshops if item["name"].lower() != name.lower()]
         save_data(db)
         st.success(f"Cancelled booking '{target['name']}'.")
+        st.rerun()
+
+
+def clear_hall_bookings_ui(workshops, halls, db, key_prefix, default_hall=None):
+    hall_names = sorted({w["hall"] for w in workshops} | {h["name"] for h in halls})
+    if not hall_names:
+        return
+
+    st.caption("Cancel All Bookings for a Hall")
+    default_index = 0
+    if default_hall and default_hall in hall_names:
+        default_index = hall_names.index(default_hall)
+
+    target_hall = st.selectbox(
+        "Select hall to clear all bookings",
+        hall_names,
+        index=default_index,
+        key=f"clear_hall_select_{key_prefix}",
+    )
+    matching_count = sum(1 for w in workshops if w["hall"].lower() == target_hall.lower())
+
+    if st.button(
+        f"Clear All Bookings for '{target_hall}' ({matching_count})",
+        key=f"clear_hall_btn_{key_prefix}",
+        type="secondary",
+        disabled=(matching_count == 0),
+    ):
+        workshops[:] = [w for w in workshops if w["hall"].lower() != target_hall.lower()]
+        save_data(db)
+        st.success(f"Removed {matching_count} booking(s) for '{target_hall}'.")
         st.rerun()
 
 
@@ -279,6 +318,9 @@ with tab_halls:
         )
         delete_workshop_by_name(workshops, db, hall_cancel_target, "halls_tab")
 
+    st.divider()
+    clear_hall_bookings_ui(workshops, halls, db, "halls_tab")
+
 with tab_book:
     st.subheader("Book a Hall & Time Slot")
     if not halls:
@@ -370,6 +412,9 @@ with tab_book:
         )
         delete_workshop_by_name(workshops, db, book_cancel_target, "book_tab")
 
+    st.divider()
+    clear_hall_bookings_ui(workshops, halls, db, "book_tab")
+
 with tab_list:
     st.subheader("Bookings & Organizer Filter")
     organizers = sorted({w["organizer"] for w in workshops})
@@ -425,6 +470,15 @@ with tab_list:
     else:
         st.info("No bookings match the selected filter.")
 
+    st.divider()
+    clear_hall_bookings_ui(
+        workshops,
+        halls,
+        db,
+        "list_tab",
+        default_hall=(filter_hall if filter_hall != "All" else None),
+    )
+
 with tab_seats:
     st.subheader("Book or Cancel a Seat")
     if not workshops:
@@ -473,3 +527,6 @@ with tab_seats:
         st.divider()
         st.caption("Delete Workshop / Hall Booking")
         delete_workshop_by_name(workshops, db, w["name"], "seats_tab")
+
+        st.divider()
+        clear_hall_bookings_ui(workshops, halls, db, "seats_tab", default_hall=w["hall"])
