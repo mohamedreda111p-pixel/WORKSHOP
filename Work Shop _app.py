@@ -164,6 +164,18 @@ def build_csv(rows):
     return buffer.getvalue()
 
 
+def delete_workshop_by_name(workshops, db, name, key_prefix):
+    target = find_workshop(workshops, name)
+    if target is None:
+        st.warning("No matching booking found to cancel.")
+        return
+    if st.button("Cancel / Delete Booking", key=f"cancel_booking_{key_prefix}", type="secondary"):
+        workshops[:] = [item for item in workshops if item["name"].lower() != name.lower()]
+        save_data(db)
+        st.success(f"Cancelled booking '{target['name']}'.")
+        st.rerun()
+
+
 st.set_page_config(page_title="Workshop & Hall Booking", page_icon="🏛️", layout="wide")
 
 with st.sidebar:
@@ -211,6 +223,17 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+st.subheader("Space Previews")
+preview_cols = st.columns(3)
+
+for col, (label, base_path) in zip(preview_cols, DEFAULT_BACKGROUNDS.items()):
+    img_path = resolve_background_path(base_path)
+    with col:
+        if img_path is not None:
+            st.image(str(img_path), caption=label, use_container_width=True)
+        else:
+            st.info(f"{label} image not found")
+
 total_minutes = sum(w.get("duration_minutes", 0) for w in workshops)
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Halls", len(halls))
@@ -245,6 +268,16 @@ with tab_halls:
 
     if halls:
         st.dataframe(halls, use_container_width=True)
+
+    if workshops:
+        st.divider()
+        st.caption("Cancel Scheduled Workshop / Booking")
+        hall_cancel_target = st.selectbox(
+            "Select booking to cancel",
+            [w["name"] for w in workshops],
+            key="halls_tab_cancel_select",
+        )
+        delete_workshop_by_name(workshops, db, hall_cancel_target, "halls_tab")
 
 with tab_book:
     st.subheader("Book a Hall & Time Slot")
@@ -327,6 +360,16 @@ with tab_book:
                         )
                         st.rerun()
 
+    if workshops:
+        st.divider()
+        st.caption("Cancel an Existing Booking")
+        book_cancel_target = st.selectbox(
+            "Select booking to cancel",
+            [w["name"] for w in workshops],
+            key="book_tab_cancel_select",
+        )
+        delete_workshop_by_name(workshops, db, book_cancel_target, "book_tab")
+
 with tab_list:
     st.subheader("Bookings & Organizer Filter")
     organizers = sorted({w["organizer"] for w in workshops})
@@ -338,6 +381,7 @@ with tab_list:
         filter_hall = st.selectbox("Filter by hall", hall_filter_options)
 
     rows = []
+    filtered_names = []
     for w in workshops:
         if filter_org != "All" and w["organizer"] != filter_org:
             continue
@@ -348,6 +392,7 @@ with tab_list:
         free_seats = max(0, cap - len(w["attendees"]))
         dur = w.get("duration_minutes") or compute_duration_minutes(w["start"], w["end"])
         status = "FULL" if cap > 0 and free_seats == 0 else ("LOW" if free_seats <= 3 else "OPEN")
+        filtered_names.append(w["name"])
         rows.append({
             "Title": w["name"],
             "Booked By": w["organizer"],
@@ -369,6 +414,14 @@ with tab_list:
             file_name="workshop_schedule.csv",
             mime="text/csv",
         )
+        st.divider()
+        st.caption("Cancel Filtered Booking")
+        list_cancel_target = st.selectbox(
+            "Select booking to cancel",
+            filtered_names,
+            key="list_tab_cancel_select",
+        )
+        delete_workshop_by_name(workshops, db, list_cancel_target, "list_tab")
     else:
         st.info("No bookings match the selected filter.")
 
@@ -419,8 +472,4 @@ with tab_seats:
 
         st.divider()
         st.caption("Delete Workshop / Hall Booking")
-        if st.button("Delete Selected Workshop", type="secondary"):
-            workshops[:] = [item for item in workshops if item["name"] != w["name"]]
-            save_data(db)
-            st.success(f"Deleted workshop '{w['name']}'.")
-            st.rerun()
+        delete_workshop_by_name(workshops, db, w["name"], "seats_tab")
