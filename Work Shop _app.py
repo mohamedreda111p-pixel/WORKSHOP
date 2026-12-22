@@ -91,6 +91,14 @@ workshops = db["workshops"]
 st.title("Workshop Booking & Conference Hall Management")
 st.caption("Book a hall, set time and duration, track who booked it, and manage seats.")
 
+with st.sidebar:
+    st.header("Data Management")
+    if st.button("Clear All Bookings", type="secondary"):
+        workshops.clear()
+        save_data(db)
+        st.success("All bookings cleared.")
+        st.rerun()
+
 total_minutes = sum(w.get("duration_minutes", 0) for w in workshops)
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Halls", len(halls))
@@ -235,6 +243,14 @@ with tab_list:
         st.dataframe(rows, use_container_width=True)
     else:
         st.info("No bookings match the selected filter.")
+
+    if workshops:
+        st.divider()
+        if st.button("Clear All Bookings", key="clear_all_list_tab", type="secondary"):
+            workshops.clear()
+            save_data(db)
+            st.success("All bookings cleared.")
+            st.rerun()
 
 with tab_seats:
     st.subheader("Book or Cancel a Seat")
